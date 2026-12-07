@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import os
 import tarfile
 from collections.abc import Iterable
@@ -104,7 +105,17 @@ class SdistBuilder(Builder):
 
         target = context.dist_dir / f"{dist_info}.tar.gz"
 
-        with tarfile.open(target, mode="w:gz", format=tarfile.PAX_FORMAT) as tar:
+        # tarfile.open(mode="w:gz") sets the MTIME of the gzip header to the
+        # current time, so create the GzipFile explicitly to honor SOURCE_DATE_EPOCH.
+        mtime = (
+            int(os.environ["SOURCE_DATE_EPOCH"])
+            if "SOURCE_DATE_EPOCH" in os.environ
+            else None
+        )
+        with (
+            gzip.GzipFile(target, mode="wb", mtime=mtime) as gz,
+            tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tar,
+        ):
             for relpath, path in files:
                 tar_info = tar.gettarinfo(path, pjoin(dist_info, relpath))
                 tar_info = clean_tarinfo(tar_info)
