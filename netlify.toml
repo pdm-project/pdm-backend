@@ -1,7 +1,7 @@
 [build]
 publish = "site"
 command = """
-pip3 install -U mkdocs "mkdocstrings[python]" mkdocs-material mkdocs-version-annotations
-pip3 install .
-mkdocs build
+python -m pip install pipx &&
+python -m pipx run pdm sync -G docs --without dev,test --no-editable &&
+python -m pipx run pdm run mkdocs build
 """
