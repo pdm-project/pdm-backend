@@ -3,9 +3,9 @@ from __future__ import annotations
 import glob
 import os
 import shutil
-import sys
 from collections.abc import Iterable, Mapping
 from fnmatch import fnmatch
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, cast
 
@@ -18,11 +18,6 @@ from pdm.backend.utils import expand_vars, import_module_at_path, is_python_pack
 
 if TYPE_CHECKING:
     from typing import SupportsIndex
-
-if sys.version_info >= (3, 10):
-    from importlib.metadata import entry_points
-else:
-    from importlib_metadata import entry_points
 
 T = TypeVar("T", bound="Builder")
 
