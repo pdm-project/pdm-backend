@@ -9,14 +9,17 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import cast
+from zipfile import ZipFile
 
 import pytest
 
 from pdm.backend import (
+    build_wheel,
     prepare_metadata_for_build_editable,
     prepare_metadata_for_build_wheel,
 )
 from pdm.backend._vendor.packaging.version import Version
+from pdm.backend.exceptions import PDMWarning
 from pdm.backend.hooks.version import scm as scm_module
 from pdm.backend.hooks.version.scm import (
     SCMVersion,
@@ -462,3 +465,102 @@ def test_non_worktree_is_not_a_git_version(git_path_style, tmp_path, bare):
         )
         is None
     )
+
+
+@pytest.fixture
+def tagged_archive(git, scm_dir, tmp_path, monkeypatch):
+    monkeypatch.delenv("PDM_BUILD_SCM_VERSION", raising=False)
+    attributes = scm_dir / ".gitattributes"
+    archival = scm_dir / ".git_archival.txt"
+    project = scm_dir / "pyproject.toml"
+    module = scm_dir / "archive_demo.py"
+    attributes.write_text(".git_archival.txt export-subst\n", encoding="utf-8")
+    archival.write_text("node: $Format:%H$\nref-names: $Format:%D$\n", encoding="utf-8")
+    project.write_text(
+        '[project]\nname = "archive-demo"\ndynamic = ["version"]\n'
+        'requires-python = ">=3.9"\n'
+        '[tool.pdm.version]\nsource = "scm"\n',
+        encoding="utf-8",
+    )
+    module.write_text('"""Demo package."""\n', encoding="utf-8")
+    git.commit("release project", [attributes, archival, project, module])
+    git.tag("v1.2.3")
+    archive = tmp_path / "release.zip"
+    git.run("archive", "--format=zip", f"--output={archive}", "v1.2.3")
+    exported = tmp_path / "exported"
+    with ZipFile(archive) as zf:
+        zf.extractall(exported)
+    return exported
+
+
+def test_git_archive_version(tagged_archive, scm_dir, tmp_path, monkeypatch):
+    expected = "archive_demo-1.2.3.dist-info"
+    monkeypatch.chdir(scm_dir)
+    assert prepare_metadata_for_build_wheel(str(tmp_path / "checkout")) == expected
+
+    monkeypatch.chdir(tagged_archive)
+    assert not (tagged_archive / ".git").exists()
+    assert prepare_metadata_for_build_wheel(str(tmp_path / "archive")) == expected
+
+    wheel = build_wheel(str(tmp_path / "archive"))
+    assert wheel == "archive_demo-1.2.3-py3-none-any.whl"
+    with ZipFile(tmp_path / "archive" / wheel) as zf:
+        assert b"Version: 1.2.3\n" in zf.read(f"{expected}/METADATA")
+
+
+def test_git_archive_version_precedence(tagged_archive, tmp_path, monkeypatch):
+    monkeypatch.chdir(tagged_archive)
+    monkeypatch.setenv("PDM_BUILD_SCM_VERSION", "2.0")
+    assert (
+        prepare_metadata_for_build_wheel(str(tmp_path)) == "archive_demo-2.0.dist-info"
+    )
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "node: $Format:%H$\nref-names: $Format:%D$\n",
+        "node: not-a-hash\nref-names: tag: 1.2\n",
+        "node: " + "a" * 40 + "\nref-names: main\n",
+        "node: " + "a" * 40 + "\nref-names: tag: 1.2, tag: 1.3\n",
+        "node: " + "a" * 40 + "\nref-names: tag: 1.2-bad\n",
+        "node: " + "a" * 40 + "\nref-names: tag: 1.2\nref-names: tag: 1.3\n",
+    ],
+)
+def test_unusable_git_archive_retains_configured_fallback(
+    tagged_archive, tmp_path, monkeypatch, metadata
+):
+    monkeypatch.chdir(tagged_archive)
+    (tagged_archive / ".git_archival.txt").write_text(metadata, encoding="utf-8")
+    with (tagged_archive / "pyproject.toml").open("a", encoding="utf-8") as f:
+        f.write('fallback_version = "0.5"\n')
+    with pytest.warns(PDMWarning, match="use fallback_version"):
+        assert (
+            prepare_metadata_for_build_wheel(str(tmp_path))
+            == "archive_demo-0.5.dist-info"
+        )
+
+
+def test_git_archive_tags_honor_scm_configuration(tagged_archive):
+    (tagged_archive / ".git_archival.txt").write_text(
+        "node: " + "a" * 40 + "\nref-names: tag: v1.2.3, tag: package/2.0\n",
+        encoding="utf-8",
+    )
+    version = get_version_from_scm(
+        tagged_archive, tag_filter="package/*", tag_regex=r"^package/(?P<version>.*)$"
+    )
+    assert version == SCMVersion(Version("2.0"), None, False, "gaaaaaaa", None)
+
+
+def test_git_archive_does_not_infer_a_version_after_release(
+    tagged_archive, git, scm_dir, tmp_path
+):
+    module = scm_dir / "archive_demo.py"
+    module.write_text('"""Updated after release."""\n', encoding="utf-8")
+    git.commit("a commit after the release", [module])
+    archive = tmp_path / "unreleased.zip"
+    git.run("archive", "--format=zip", f"--output={archive}", "HEAD")
+    exported = tmp_path / "unreleased"
+    with ZipFile(archive) as zf:
+        zf.extractall(exported)
+    assert get_version_from_scm(exported) is None
