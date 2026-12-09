@@ -147,13 +147,21 @@ getter = "mypackage.version:get_version('dev')"
 
 ### Writing dynamic version to file
 
-You can instruct `pdm-backend` to write back the dynamic version to a file. It is supported for all sources but `file`.
+You can configure `pdm-backend` to write the dynamic version to a file when it builds a distribution. This is supported for all sources except `file`.
 
 ```toml
 [tool.pdm.version]
 source = "scm"
 write_to = "foo/version.txt"
 ```
+
+For example, `python -m build --wheel` invokes the backend and includes `foo/version.txt`
+in the wheel. The file is generated in the build directory, so building a wheel does
+not create it in your source package.
+
+This is a build backend feature. With `[tool.pdm] distribution = false`, `pdm install`
+skips installing the project itself, so it does not trigger this step for your project.
+Other build frontends such as `python -m build` do not use this PDM setting.
 
 By default, `pdm-backend` will just write the SCM version itself.
 You can provide a template as a Python-formatted string to create a syntactically correct Python assignment:
