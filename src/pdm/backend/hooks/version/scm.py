@@ -13,10 +13,11 @@ import subprocess
 import warnings
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from pdm.backend._vendor.packaging.version import Version
+from pdm.backend._vendor.packaging.version import InvalidVersion, Version
 
 if TYPE_CHECKING:
     from _typeshed import StrPath
@@ -344,6 +345,51 @@ def default_version_formatter(version: SCMVersion) -> str:
     return main_version + local_version
 
 
+def git_archive_parse_version(root: StrPath, config: Config) -> SCMVersion | None:
+    path = Path(root, ".git_archival.txt")
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        # Archive metadata is data, not code; limit how much is read from it.
+        with path.open(encoding="utf-8") as f:
+            text = f.read(65537)
+    except (OSError, UnicodeError):
+        return None
+    if len(text) > 65536:
+        return None
+
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        if separator and key in {"node", "ref-names"}:
+            if key in fields:
+                return None
+            fields[key] = value.strip()
+
+    node = fields.get("node", "")
+    refs = fields.get("ref-names", "")
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", node) or "$Format:" in refs:
+        return None
+
+    # %D lists refs decorating this exact commit. Branch names convey no version.
+    versions: list[Version] = []
+    for ref in refs.split(", "):
+        if not ref.startswith("tag: "):
+            continue
+        tag = ref.removeprefix("tag: ")
+        if not fnmatchcase(tag, config.tag_filter or "*.*"):
+            continue
+        parsed = _parse_version_tag(config, tag)
+        if parsed and parsed.version:
+            try:
+                versions.append(Version(parsed.version))
+            except InvalidVersion:
+                continue
+    if len(versions) != 1:
+        return None
+    return meta(config, versions[0], node=f"g{node[:7]}")
+
+
 def get_version_from_scm(
     root: str | Path, *, tag_regex: str | None = None, tag_filter: str | None = None
 ) -> SCMVersion | None:
@@ -351,7 +397,7 @@ def get_version_from_scm(
         tag_regex=re.compile(tag_regex) if tag_regex else DEFAULT_TAG_REGEX,
         tag_filter=tag_filter,
     )
-    for func in (git_parse_version, hg_parse_version):
+    for func in (git_parse_version, hg_parse_version, git_archive_parse_version):
         version = func(root, config)
         if version:
             return version

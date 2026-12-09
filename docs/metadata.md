@@ -115,6 +115,32 @@ def format_version(version: SCMVersion) -> str:
 
     From 2.4.0, the `version_format` function **can** take `context` as the second argument.
 
+### Versions from Git release archives
+
+When Git and Mercurial cannot determine a version from the source tree, PDM Backend
+can read the exact release tag from a Git archive. Add the following files to your
+repository **before** tagging the release:
+
+`.gitattributes`:
+
+```text
+.git_archival.txt export-subst
+```
+
+`.git_archival.txt`:
+
+```text
+node: $Format:%H$
+ref-names: $Format:%D$
+```
+
+Create the source archive with `git archive` so Git expands those fields. The
+archived commit must have exactly one matching, valid version tag after applying
+`tag_filter` and `tag_regex`. Untagged commits, ambiguous tags, and unexpanded
+templates still use the existing `fallback_version` behavior. The archive does not
+supply branch information or a distance from any tag. `PDM_BUILD_SCM_VERSION` and
+live SCM resolution still take precedence.
+
 ### Get with a specific function
 
 ```toml
