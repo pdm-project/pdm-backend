@@ -4,8 +4,8 @@ import inspect
 import os
 import re
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from pdm.backend._vendor.packaging.version import Version
 from pdm.backend.exceptions import ConfigError, PDMWarning, ValidationError
