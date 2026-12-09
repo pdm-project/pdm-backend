@@ -458,6 +458,20 @@ def test_build_wheel_respects_source_date_epoch(
         assert zip_info.date_time == expected_date_time
 
 
+@pytest.mark.parametrize("name", ["demo-package"])
+def test_build_sdist_respects_source_date_epoch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1580601700")
+    sdists = []
+    for dist in (tmp_path / "dist1", tmp_path / "dist2"):
+        sdist_name = api.build_sdist(dist.as_posix())
+        sdists.append((dist / sdist_name).read_bytes())
+    # The MTIME field of the gzip header (bytes 4-7, little-endian)
+    assert int.from_bytes(sdists[0][4:8], "little") == 1580601700
+    assert sdists[0] == sdists[1]
+
+
 @pytest.mark.usefixtures("scm")
 @pytest.mark.parametrize("name", ["demo-using-scm"])
 def test_build_wheel_write_version_to_file(fixture_project: Path, dist) -> None:
