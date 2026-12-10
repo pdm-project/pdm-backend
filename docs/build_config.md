@@ -99,6 +99,22 @@ These paths can be overridden by specifying `source-includes` manually.
 Similarly, the `excludes` config also accepts a list of relative paths or glob patterns, and the matched files will not be packaged
 in to the distribution.
 
+!!! note "Git ignore rules do not select distribution files"
+    A file matched by `.gitignore` can still be present in a wheel or source
+    distribution if it is on disk under an included directory. To leave out
+    build-generated files without excluding the package, list their
+    project-relative paths in `excludes`. For example, if you ignore
+    `src/mypackage/generated/` in Git:
+
+    ```toml
+    [tool.pdm.build]
+    includes = ["src/"]
+    excludes = ["src/mypackage/generated/"]
+    ```
+
+    Use the path from the project root, even though the installed package in
+    the wheel does not include the `src/` prefix.
+
 ### Include files in a namespace package
 
 A [PEP 420](https://www.python.org/dev/peps/pep-0420/) namespace package is a package that is split across multiple directories on the filesystem. It is a directory without an `__init__.py` file. For example, this is a Python package with nested namespace packages:
