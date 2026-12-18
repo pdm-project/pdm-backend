@@ -284,7 +284,11 @@ class Builder:
         excludes = set(self.DEFAULT_EXCLUDES)
         build_config = self.config.build_config
         meta_excludes = list(build_config.excludes)
-        source_includes = build_config.source_includes or ["tests"]
+        # An explicit `source-includes = []` means no source-only files
+        if "source-includes" in build_config:
+            source_includes = build_config.source_includes
+        else:
+            source_includes = ["tests"]
         if self.target != "sdist":
             # exclude source-includes for non-sdist builds
             meta_excludes.extend(source_includes)

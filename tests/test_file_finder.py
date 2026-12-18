@@ -35,6 +35,33 @@ def test_auto_include_tests_for_sdist(
             assert file not in files
 
 
+@pytest.mark.parametrize("source_includes", [None, []])
+def test_empty_source_includes_leaves_tests_out_of_sdist(
+    source_includes: list[str] | None, tmp_path: Path
+) -> None:
+    project = tmp_path / "project"
+    (project / "demo").mkdir(parents=True)
+    (project / "demo" / "__init__.py").write_text("")
+    (project / "tests").mkdir()
+    (project / "tests" / "test_demo.py").write_text("")
+    build_config = (
+        "" if source_includes is None else "[tool.pdm.build]\nsource-includes = []\n"
+    )
+    (project / "pyproject.toml").write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\n{build_config}'
+    )
+
+    with SdistBuilder(project) as builder:
+        context = builder.build_context(tmp_path / "dist")
+        builder.clean(context)
+        builder.initialize(context)
+        files = dict(builder.get_files(context))
+
+    assert "demo/__init__.py" in files
+    # tests/ is a default source include, unless source-includes is set
+    assert ("tests/test_demo.py" in files) == (source_includes is None)
+
+
 def test_sdist_rewrites_project_files_outside_project_root(tmp_path: Path) -> None:
     repository = tmp_path / "repository"
     project = repository / "packages" / "demo"
