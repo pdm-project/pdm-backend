@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import email
-import importlib
 import os
 import sys
 import tarfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -434,6 +434,7 @@ def test_build_wheel_preserve_permission(dist: Path) -> None:
 
 
 @pytest.mark.parametrize("name", ["demo-package"])
+@pytest.mark.parametrize("build", [api.build_wheel, api.build_editable])
 @pytest.mark.parametrize(
     ("epoch", "expected_date_time"),
     [
@@ -445,17 +446,14 @@ def test_build_wheel_preserve_permission(dist: Path) -> None:
 def test_build_wheel_respects_source_date_epoch(
     monkeypatch: pytest.MonkeyPatch,
     dist: Path,
+    build: Callable[[str], str],
     epoch: str,
     expected_date_time: tuple[int, ...],
 ) -> None:
     monkeypatch.setenv("SOURCE_DATE_EPOCH", epoch)
-    from pdm.backend import wheel
-
-    importlib.reload(wheel)
-    wheel_name = api.build_wheel(dist.as_posix())
+    wheel_name = build(dist.as_posix())
     with zipfile.ZipFile(dist / wheel_name) as zf:
-        zip_info = zf.getinfo("demo_package-0.1.0.dist-info/WHEEL")
-        assert zip_info.date_time == expected_date_time
+        assert {info.date_time for info in zf.infolist()} == {expected_date_time}
 
 
 @pytest.mark.parametrize("name", ["demo-package"])

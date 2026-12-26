@@ -43,14 +43,19 @@ Tag: {tag}
 
 BUILD_TAG_FORMAT = "Build: {build_number}"
 
-# Fix the date time for reproducible builds
-try:
-    _env_date = time.gmtime(int(os.environ["SOURCE_DATE_EPOCH"]))[:6]
-except (ValueError, KeyError):
-    ZIPINFO_DATE_TIME = (2016, 1, 1, 0, 0, 0)
-else:
-    # `zipfile.ZipInfo` does not support timestamps before 1980
-    ZIPINFO_DATE_TIME = max(_env_date, (1980, 1, 1, 0, 0, 0))
+_ZipTimestamp = tuple[int, int, int, int, int, int]
+
+
+def _zip_timestamp() -> _ZipTimestamp:
+    # Read each build's environment, rather than the environment at module import.
+    try:
+        env_date = cast(
+            _ZipTimestamp, time.gmtime(int(os.environ["SOURCE_DATE_EPOCH"]))[:6]
+        )
+    except (ValueError, KeyError):
+        return (2016, 1, 1, 0, 0, 0)
+    # `zipfile.ZipInfo` does not support timestamps before 1980.
+    return max(env_date, (1980, 1, 1, 0, 0, 0))
 
 
 def _open_for_write(path: str | Path) -> IO[str]:
@@ -143,6 +148,7 @@ class WheelBuilder(Builder):
     def build_artifact(
         self, context: Context, files: Iterable[tuple[str, Path]]
     ) -> Path:
+        timestamp = _zip_timestamp()
         records: list[RecordEntry] = []
         fd, temp_name = tempfile.mkstemp(suffix=".whl")
         st_mode = os.stat(temp_name).st_mode
@@ -154,8 +160,10 @@ class WheelBuilder(Builder):
             zipfile.ZipFile(fp, "w", compression=zipfile.ZIP_DEFLATED) as zf,
         ):
             for rel_path, full_path in files:
-                records.append(self._add_file_to_zip(zf, rel_path, full_path))
-            self._write_record(zf, records)
+                records.append(
+                    self._add_file_to_zip(zf, rel_path, full_path, timestamp)
+                )
+            self._write_record(zf, records, timestamp)
 
         name_version = self.name_version
         if self.build_number:
@@ -259,10 +267,14 @@ class WheelBuilder(Builder):
         return dist_info
 
     def _add_file_to_zip(
-        self, zf: zipfile.ZipFile, rel_path: str, full_path: Path
+        self,
+        zf: zipfile.ZipFile,
+        rel_path: str,
+        full_path: Path,
+        timestamp: _ZipTimestamp,
     ) -> RecordEntry:
         self._show_add_file(rel_path, full_path)
-        zi = zipfile.ZipInfo(rel_path, ZIPINFO_DATE_TIME)
+        zi = zipfile.ZipInfo(rel_path, timestamp)
         st_mode = full_path.stat().st_mode
         new_mode = normalize_file_permissions(st_mode)
         zi.external_attr = (new_mode & 0xFFFF) << 16  # Unix attributes
@@ -285,8 +297,10 @@ class WheelBuilder(Builder):
         zf.writestr(zi, data, compress_type=zipfile.ZIP_DEFLATED)
         return urlsafe_b64encode(hashsum.digest()).decode("ascii").rstrip("=")
 
-    def _write_record(self, zf: zipfile.ZipFile, records: list[RecordEntry]) -> None:
-        zi = zipfile.ZipInfo(f"{self.dist_info_name}/RECORD", ZIPINFO_DATE_TIME)
+    def _write_record(
+        self, zf: zipfile.ZipFile, records: list[RecordEntry], timestamp: _ZipTimestamp
+    ) -> None:
+        zi = zipfile.ZipInfo(f"{self.dist_info_name}/RECORD", timestamp)
         buffer = io.BytesIO()
         text_buffer = io.TextIOWrapper(buffer, encoding="utf-8", newline="")
 
