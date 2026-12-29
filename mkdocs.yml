@@ -45,6 +45,7 @@ nav:
   - metadata.md
   - build_config.md
   - hooks.md
+  - examples.md
   - api.md
   - migration.md
 
