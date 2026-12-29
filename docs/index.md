@@ -63,6 +63,7 @@ Read the corresponding documentation sections for more details:
 
 - [Metadata](./metadata.md) for how to write the project metadata
 - [Build configuration](./build_config.md) for customizing the build process.
+- [Examples](./examples.md) for integrating with Meson, CMake, and other build systems.
 
 ## Migrate from `pdm-pep517`
 
