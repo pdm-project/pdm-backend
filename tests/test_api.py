@@ -516,6 +516,20 @@ def test_override_scm_version_via_env_var(
 
 @pytest.mark.usefixtures("scm")
 @pytest.mark.parametrize("name", ["demo-using-scm"])
+@pytest.mark.parametrize("env_version", [None, ""], ids=["unset", "empty"])
+def test_build_wheel_ignores_empty_scm_version(
+    dist: Path, monkeypatch: pytest.MonkeyPatch, env_version: str | None
+) -> None:
+    if env_version is None:
+        monkeypatch.delenv("PDM_BUILD_SCM_VERSION", raising=False)
+    else:
+        monkeypatch.setenv("PDM_BUILD_SCM_VERSION", env_version)
+    wheel_name = api.build_wheel(dist.as_posix())
+    assert wheel_name == "foo-0.1.0-py3-none-any.whl"
+
+
+@pytest.mark.usefixtures("scm")
+@pytest.mark.parametrize("name", ["demo-using-scm"])
 def test_build_wheel_custom_version_format(fixture_project: Path, dist) -> None:
     builder = WheelBuilder(fixture_project)
     builder.config.data.setdefault("tool", {}).setdefault("pdm", {})["version"] = {
