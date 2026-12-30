@@ -273,6 +273,20 @@ def test__get_version_from_scm__tag_regex(scm_dir: Path, scm: Scm):
     compare_version(version, expected_version, node=scm.current_hash)
 
 
+def test__get_version_from_scm__hg_branch_with_hyphen(scm_dir: Path, hg: HgScm):
+    hg.run("branch", "feature-x")
+    file_path = scm_dir / "test.txt"
+    file_path.write_text("a\n", encoding="utf-8")
+    hg.commit("Add a", [file_path])
+    hg.tag("0.2.52")
+
+    version = get_version_from_scm(scm_dir)
+
+    assert version is not None
+    compare_version(version, "0.2.52", node=hg.current_hash)
+    assert version.branch == "feature-x"
+
+
 @pytest.mark.parametrize("index", [0, 1])
 def test__get_version_from_scm__selects_by_tag_filter_on_same_commit(
     scm_dir: Path, scm: Scm, index: int
