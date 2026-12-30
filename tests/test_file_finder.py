@@ -220,3 +220,46 @@ def test_collect_build_files_with_src_layout(tmp_path) -> None:
         (build_dir / "my_package" / "hello.py").write_text("print('hello')\n")
         files = dict(builder.get_files(context))
         assert "my_package/hello.py" in files
+
+
+def test_editable_keeps_data_files_outside_proxied_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zipfile
+
+    import pdm.backend as api
+
+    project = tmp_path / "project"
+    (project / "foo").mkdir(parents=True)
+    (project / "foo" / "__init__.py").write_text("")
+    (project / "foo" / "data.txt").write_text("in package\n")
+    (project / "foo-data").mkdir()
+    (project / "foo-data" / "config.txt").write_text("sibling\n")
+    (project / "foobar").mkdir()
+    (project / "foobar" / "notes.txt").write_text("sibling\n")
+    (project / "pyproject.toml").write_text(
+        """\
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+[project]
+name = "demo"
+version = "0.1.0"
+
+[tool.pdm.build]
+includes = ["foo", "foo-data", "foobar"]
+editable-backend = "editables"
+"""
+    )
+    monkeypatch.chdir(project)
+    dist = tmp_path / "dist"
+    wheel_name = api.build_editable(dist.as_posix())
+    with zipfile.ZipFile(dist / wheel_name) as zf:
+        namelist = zf.namelist()
+    # Data files in the proxied package are served from the source tree.
+    assert "foo/data.txt" not in namelist
+    # Sibling paths that merely share a name prefix are not in the package
+    # and must stay in the editable wheel, as in a regular wheel.
+    assert "foo-data/config.txt" in namelist
+    assert "foobar/notes.txt" in namelist

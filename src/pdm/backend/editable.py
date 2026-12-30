@@ -13,7 +13,9 @@ from pdm.backend.wheel import WheelBuilder
 
 
 def is_subpath(path: str, parent: str) -> bool:
-    return os.path.normcase(path).startswith(os.path.normcase(parent))
+    path = os.path.normcase(path)
+    parent = os.path.normcase(parent).rstrip("/")
+    return path == parent or path.startswith(parent + "/")
 
 
 class EditableBuildHook:
