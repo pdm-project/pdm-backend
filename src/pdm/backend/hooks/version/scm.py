@@ -298,13 +298,13 @@ def hg_parse_version(root: StrPath, config: Config) -> SCMVersion | None:
             "-r",
             ".",
             "--template",
-            f"{{latesttag(r're:{tag_filter}')}}-{{node|short}}-{{branch}}",
+            f"{{latesttag(r're:{tag_filter}')}}\\n{{node|short}}\\n{{branch}}",
         ],
         root,
     )
     tag: str | None
     try:
-        tag, node, branch = output.rsplit("-", 2)
+        tag, node, branch = output.split("\n")
     except ValueError:
         return None  # unpacking failed, unexpected hg repo
     # If no tag exists passes the tag filter.
