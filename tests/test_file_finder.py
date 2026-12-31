@@ -146,6 +146,7 @@ def test_recursive_glob_patterns_in_includes(
         ),
         (["my_package/data/*"], ["my_package/data/"], True, False),
         (["**/data/*.json"], ["my_package/data/*.json"], False, False),
+        (["my_package/**/*.json"], ["my_package/data/data_inner"], True, False),
     ],
 )
 def test_merge_includes_and_excludes(
