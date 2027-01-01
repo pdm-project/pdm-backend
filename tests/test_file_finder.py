@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tarfile
 from pathlib import Path
 
@@ -220,3 +221,26 @@ def test_collect_build_files_with_src_layout(tmp_path) -> None:
         (build_dir / "my_package" / "hello.py").write_text("print('hello')\n")
         files = dict(builder.get_files(context))
         assert "my_package/hello.py" in files
+
+
+@pytest.mark.parametrize("step", (1, -1))
+def test_most_specific_include_wins_in_any_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: int
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+    )
+    (tmp_path / "my_package").mkdir()
+    (tmp_path / "my_package/data.json").touch()
+    # The patterns are kept in sets, so their order changes with PYTHONHASHSEED
+    includes = ["my_package/data.json", "my_package/*"][::step]
+
+    with Builder(tmp_path) as builder:
+        monkeypatch.setattr(
+            builder,
+            "_get_include_and_exclude",
+            lambda: (includes, ["my_package/*.json"]),
+        )
+        paths, _ = builder._get_include_and_exclude_paths()
+
+    assert paths == [os.path.normpath("my_package/data.json")]
