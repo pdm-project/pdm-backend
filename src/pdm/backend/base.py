@@ -63,6 +63,13 @@ def _merge_globs(
                 continue  # Exclude wins
             else:
                 del excludes_globs[path]  # Include wins
+        # A matched file is added without the directory walk, so check its parents here
+        elif os.path.isfile(path) and any(
+            path_weight(key) <= path_weight(excludes_globs[str(parent)])
+            for parent in Path(path).parents
+            if str(parent) in excludes_globs
+        ):
+            continue
         includes.append(path)
     return includes, list(excludes_globs)
 
